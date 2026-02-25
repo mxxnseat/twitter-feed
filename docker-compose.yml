@@ -1,0 +1,159 @@
+services:
+  redis:
+    image: redis:8.4.0
+    container_name: redis
+    ports:
+      - 6379:6379
+    command: >
+      redis-server --requirepass example
+  postgres:
+    image: postgres:18
+    container_name: postgres
+    ports:
+      - 5432:5432
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+  kafbat-ui:
+    container_name: kafbat-ui
+    image: ghcr.io/kafbat/kafka-ui:latest
+    ports:
+      - 8080:8080
+    depends_on:
+      - kafka0
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka0:29092
+      DYNAMIC_CONFIG_ENABLED: 'true'
+
+  kafka0:
+    image: confluentinc/cp-kafka:latest
+    hostname: kafka0
+    container_name: kafka0
+    ports:
+      - '9092:9092'
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka0:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_NODE_ID: 1
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka0:29093'
+      KAFKA_LISTENERS: 'PLAINTEXT://kafka0:29092,CONTROLLER://kafka0:29093,PLAINTEXT_HOST://0.0.0.0:9092'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+
+  mongo1:
+    image: mongo:8.2.3
+    container_name: mongo1
+    command:
+      [
+        'mongod',
+        '--replSet',
+        'rs0',
+        '--bind_ip_all',
+        '--port',
+        '27017',
+        '--keyFile',
+        '/etc/mongo-key/keyfile',
+      ]
+    ports: ['27017:27017']
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
+    volumes:
+      - ./mongodb/keyfile:/etc/mongo-key/keyfile:ro
+
+  mongo2:
+    image: mongo:8.2.3
+    container_name: mongo2
+    command:
+      [
+        'mongod',
+        '--replSet',
+        'rs0',
+        '--bind_ip_all',
+        '--port',
+        '27018',
+        '--keyFile',
+        '/etc/mongo-key/keyfile',
+      ]
+    ports: ['27018:27018']
+    volumes:
+      - ./mongodb/keyfile:/etc/mongo-key/keyfile:ro
+
+  mongo3:
+    image: mongo:8.2.3
+    container_name: mongo3
+    command:
+      [
+        'mongod',
+        '--replSet',
+        'rs0',
+        '--bind_ip_all',
+        '--port',
+        '27019',
+        '--keyFile',
+        '/etc/mongo-key/keyfile',
+      ]
+    ports: ['27019:27019']
+    volumes:
+      - ./mongodb/keyfile:/etc/mongo-key/keyfile:ro
+
+  mongo-init:
+    image: mongo:8.2.3
+    depends_on: [mongo1, mongo2, mongo3]
+    entrypoint: ['bash', '-lc']
+    command: >
+      "mongosh --host mongo1:27017 -u root -p example --authenticationDatabase admin --eval '
+        rs.initiate({
+          _id: "rs0",
+          members: [
+            { _id: 0, host: "mongo1:27017", priority: 1 },
+            { _id: 1, host: "mongo2:27018", priority: 0.5 },
+            { _id: 2, host: "mongo3:27019", priority: 0.5 }
+          ]
+        })
+      ' || true"
+  kratos-migrate:
+    image: oryd/kratos:v25.4.0
+    depends_on: [postgres]
+    environment:
+      DSN: postgres://postgres:postgres@postgres:5432/kratos?sslmode=disable
+    volumes:
+      - ./kratos:/etc/config/kratos
+    command: migrate sql -e --yes
+    restart: 'no'
+
+  kratos:
+    image: oryd/kratos:v25.4.0
+    container_name: kratos
+    depends_on:
+      kratos-migrate:
+        condition: service_completed_successfully
+    command: serve -c /etc/config/kratos/kratos.yml
+    restart: unless-stopped
+    ports:
+      - '4433:4433' # public
+      - '4434:4434' # admin
+    environment:
+      DSN: postgres://postgres:postgres@postgres:5432/kratos?sslmode=disable
+    volumes:
+      - ./kratos:/etc/config/kratos
+      - ./kratos/registration-webhook.jsonnet:/etc/config/kratos/registration-webhook.jsonnet
+
+  ui:
+    image: oryd/kratos-selfservice-ui-node:v25.4.0
+    container_name: kratos-ui
+    depends_on:
+      - kratos
+    env_file:
+      - ./ui/ui.env
+    ports:
+      - '4455:3003'

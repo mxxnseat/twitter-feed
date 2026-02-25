@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-service
+  namespace: twitter
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: api-service
+  template:
+    metadata:
+      labels:
+        app: api-service
+    spec:
+      containers:
+        - name: api-service
+          namespace: twitter
+          image: twitter-feed/api-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: APP_PORT
+              value: '3000'
+            - name: APP_HOST
+              value: '0.0.0.0'
+            - name: POSTGRESQL_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: twitter-postgres-app
+                  key: host
+            - name: POSTGRESQL_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: twitter-postgres-app
+                  key: port
+            - name: POSTGRESQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: twitter-postgres-app
+                  key: username
+            - name: POSTGRESQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: twitter-postgres-app
+                  key: password
+            - name: POSTGRESQL_DATABASE
+              value: 'twitter'

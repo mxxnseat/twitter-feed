@@ -1,0 +1,38 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migration
+  namespace: twitter
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres-migrate
+          image: twitter-feed/migrations
+          imagePullPolicy: IfNotPresent
+          command: ['sh', '-c', 'yarn drizzle-kit migrate']
+          env:
+            - name: POSTGRESQL_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: twitter-postgres-app
+                  key: host
+            - name: POSTGRESQL_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: twitter-postgres-app
+                  key: port
+            - name: POSTGRESQL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: twitter-postgres-app
+                  key: username
+            - name: POSTGRESQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: twitter-postgres-app
+                  key: password
+            - name: POSTGRESQL_DATABASE
+              value: 'twitter'
+      restartPolicy: Never
+  backoffLimit: 4

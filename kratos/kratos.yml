@@ -1,0 +1,60 @@
+dsn: ${DSN}
+
+serve:
+  public:
+    base_url: http://localhost:4433
+  admin:
+    base_url: http://localhost:4434
+
+selfservice:
+  default_browser_return_url: http://localhost:4455/
+  allowed_return_urls:
+    - http://localhost:4455
+
+  methods:
+    password:
+      enabled: true
+
+  flows:
+    registration:
+      ui_url: http://localhost:4455/registration
+      enabled: true
+      login_hints: true
+      after:
+        password:
+          hooks:
+            - hook: web_hook
+              config:
+                url: https://85a0a201d54a.ngrok-free.app/v1/auth/callback/registration
+                method: POST
+                body: file:///etc/config/kratos/registration-webhook.jsonnet
+                response:
+                  ignore: false
+                  parse: false
+            - hook: session
+
+    login:
+      ui_url: http://localhost:4455/login
+    settings:
+      ui_url: http://localhost:4455/settings
+    recovery:
+      ui_url: http://localhost:4455/recovery
+    verification:
+      ui_url: http://localhost:4455/verification
+    error:
+      ui_url: http://localhost:4455/error
+
+session:
+  lifespan: 24h
+  cookie:
+    same_site: Lax
+
+identity:
+  default_schema_id: default
+  schemas:
+    - id: default
+      url: file:///etc/config/kratos/identity.schema.json
+
+log:
+  level: debug
+  format: text

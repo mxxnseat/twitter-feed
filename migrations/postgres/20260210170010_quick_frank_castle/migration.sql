@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "is_celebrity" boolean DEFAULT false NOT NULL;

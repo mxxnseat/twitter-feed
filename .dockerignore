@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.DS_Store
+npm-debug.log
+*.local
+coverage
+.env
+docker-compose.yml
+eslint.*
+.pnp.*
+.yarn/install-state.gz
